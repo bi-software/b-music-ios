@@ -63,25 +63,29 @@ namespace Recognizer {
             return std::chrono::duration<double>(std::chrono::steady_clock::now() - startedAt).count();
         }
 
+        void take(Capture& target, const float* data, size_t frames) {
+            double energy = 0.0;
+            for (size_t i = 0; i < frames; i++) {
+                energy += (double) data[i] * (double) data[i];
+            }
+            float rms = (float) std::sqrt(energy / (double) frames);
+            target.level.store(rms);
+            if (rms > target.loudest.load()) {
+                target.loudest.store(rms);
+            }
+            std::lock_guard<std::mutex> guard(target.lock);
+            size_t room = LIMIT_SAMPLES - std::min(target.samples.size(), LIMIT_SAMPLES);
+            size_t count = std::min(frames, room);
+            target.samples.insert(target.samples.end(), data, data + count);
+        }
+
         void receive(ma_device* device, void*, const void* input, ma_uint32 frames) {
             auto* target = static_cast<Capture*>(device->pUserData);
             const auto* data = static_cast<const float*>(input);
             if (target == nullptr || data == nullptr || frames == 0) {
                 return;
             }
-            double energy = 0.0;
-            for (ma_uint32 i = 0; i < frames; i++) {
-                energy += (double) data[i] * (double) data[i];
-            }
-            float rms = (float) std::sqrt(energy / (double) frames);
-            target->level.store(rms);
-            if (rms > target->loudest.load()) {
-                target->loudest.store(rms);
-            }
-            std::lock_guard<std::mutex> guard(target->lock);
-            size_t room = LIMIT_SAMPLES - std::min(target->samples.size(), LIMIT_SAMPLES);
-            size_t take = std::min<size_t>(frames, room);
-            target->samples.insert(target->samples.end(), data, data + take);
+            take(*target, data, frames);
         }
 
         bool openCapture(Source from) {
@@ -204,23 +208,29 @@ namespace Recognizer {
         Config::save();
     }
 
-    void start() {
-        stop();
-        found.clear();
-        failure.clear();
-        attempts = 0;
-        failedAttempts = 0;
-        waiting = false;
-        nextSeconds = FIRST_SECONDS;
-        recorded = 0;
-        submitted = 0;
-        loudest = 0.0f;
-        startedAt = std::chrono::steady_clock::now();
-        session = b_music_base_ncm::crypto::random_string(32, "0123456789ABCDEF");
-        Player::State playing = Player::state();
-        if (playing == Player::State::Playing || playing == Player::State::Loading) {
-            Player::pause();
+    namespace {
+        void begin() {
+            stop();
+            found.clear();
+            failure.clear();
+            attempts = 0;
+            failedAttempts = 0;
+            waiting = false;
+            nextSeconds = FIRST_SECONDS;
+            recorded = 0;
+            submitted = 0;
+            loudest = 0.0f;
+            startedAt = std::chrono::steady_clock::now();
+            session = b_music_base_ncm::crypto::random_string(32, "0123456789ABCDEF");
+            Player::State playing = Player::state();
+            if (playing == Player::State::Playing || playing == Player::State::Loading) {
+                Player::pause();
+            }
         }
+    }
+
+    void start() {
+        begin();
         Source from = source();
         if (!openCapture(from)) {
             current = Phase::Failed;
@@ -228,6 +238,20 @@ namespace Recognizer {
             return;
         }
         current = Phase::Listening;
+    }
+
+    void startFed() {
+        begin();
+        capture = std::make_unique<Capture>();
+        capture->samples.reserve(LIMIT_SAMPLES);
+        current = Phase::Listening;
+    }
+
+    void feed(const float* samples, size_t count) {
+        if (current != Phase::Listening || !capture || capture->ready || samples == nullptr || count == 0) {
+            return;
+        }
+        take(*capture, samples, count);
     }
 
     void stop() {

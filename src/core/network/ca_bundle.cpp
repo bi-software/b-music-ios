@@ -2,6 +2,10 @@
 
 #include <curl/curl.h>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #include <array>
 #include <cstdlib>
 #include <filesystem>
@@ -13,7 +17,7 @@ namespace b_music_base_ncm {
 namespace {
 
 std::string find_ca() {
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32) || (defined(__APPLE__) && !TARGET_OS_IPHONE)
   return {};
 #else
   for (const char *name : {"CURL_CA_BUNDLE", "SSL_CERT_FILE"}) {

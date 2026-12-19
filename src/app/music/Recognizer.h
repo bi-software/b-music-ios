@@ -2,6 +2,7 @@
 
 #include "app/music/MusicSearch.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -21,6 +22,8 @@ namespace Recognizer {
     void setSource(Source value);
 
     void start();
+    void startFed();
+    void feed(const float* samples, size_t count);
     void stop();
     void poll();
 

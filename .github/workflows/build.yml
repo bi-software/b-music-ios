@@ -177,3 +177,17 @@ jobs:
         with:
           name: b-music-macos-${{ matrix.arch }}
           path: build/B_Music-macos-${{ matrix.arch }}.zip
+
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test on the simulator
+        run: >
+          xcodebuild test -project ios/BMusic.xcodeproj -scheme BMusic
+          -destination 'platform=iOS Simulator,name=iPhone 16'
+          -only-testing:BMusicCoreTests -only-testing:BMusicTests
+      - name: Build for devices
+        run: >
+          xcodebuild build -project ios/BMusic.xcodeproj -scheme BMusic -configuration Release
+          -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO

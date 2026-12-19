@@ -7,6 +7,10 @@
 #include <optional>
 #include <utility>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 namespace Login {
 
     namespace {
@@ -41,7 +45,11 @@ namespace Login {
 
         std::string messageOf(const b_music_base_ncm::LoginResult& result) {
             if (result.code == NEEDS_VERIFY) {
+#if TARGET_OS_IPHONE
+                return "网易云要求安全验证，请稍后重试或换一种方式登录";
+#else
                 return "需要安全验证，请改用扫码登录";
+#endif
             }
             if (!result.message.empty()) {
                 return result.message;

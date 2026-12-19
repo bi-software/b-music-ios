@@ -4,3 +4,8 @@
 /cmake-*
 .idea
 .vscode
+
+.DS_Store
+xcuserdata/
+*.xcresult
+/ios/Support/Signing.local.xcconfig

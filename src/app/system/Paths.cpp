@@ -20,6 +20,10 @@
 #include <cstdlib>
 #endif
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 namespace Paths {
 
     namespace {
@@ -38,6 +42,9 @@ namespace Paths {
                 }
             }
             return base / AppInfo::ID;
+#elif TARGET_OS_IPHONE
+            const char* home = std::getenv("HOME");
+            return Text::toPath(home != nullptr ? home : "") / "Library" / "Application Support" / AppInfo::ID;
 #else
             if (const char* xdg = std::getenv("XDG_DATA_HOME")) {
                 std::filesystem::path root = Text::toPath(xdg);
@@ -62,7 +69,15 @@ namespace Paths {
     }
 
     std::filesystem::path cacheDirectory() {
+#if TARGET_OS_IPHONE
+        static const std::filesystem::path found = [] {
+            const char* home = std::getenv("HOME");
+            return Text::toPath(home != nullptr ? home : "") / "Library" / "Caches" / AppInfo::ID;
+        }();
+        return found;
+#else
         return dataDirectory() / "cache";
+#endif
     }
 
     std::filesystem::path themesDirectory() {

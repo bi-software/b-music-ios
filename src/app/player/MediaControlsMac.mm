@@ -1,12 +1,23 @@
 #include "app/player/MediaControlsBackend.h"
 
-#import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 #import <MediaPlayer/MediaPlayer.h>
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#import <UIKit/UIKit.h>
+#else
+#import <AppKit/AppKit.h>
+#endif
 
 namespace MediaControls::Backend {
 
     namespace {
+#if TARGET_OS_IPHONE
+        using Image = UIImage;
+#else
+        using Image = NSImage;
+#endif
+
         NSMutableDictionary* info = nil;
         std::uint64_t artSerial = 0;
         bool opened = false;
@@ -20,13 +31,19 @@ namespace MediaControls::Backend {
             [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = info.count > 0 ? info : nil;
         }
 
-        MPNowPlayingPlaybackState playback(Status status) {
+        void showState(Status status) {
+#if TARGET_OS_IPHONE
+            (void) status;
+#else
+            MPNowPlayingPlaybackState state = MPNowPlayingPlaybackStateStopped;
             switch (status) {
                 case Status::Playing:
-                case Status::Changing: return MPNowPlayingPlaybackStatePlaying;
-                case Status::Paused: return MPNowPlayingPlaybackStatePaused;
-                default: return MPNowPlayingPlaybackStateStopped;
+                case Status::Changing: state = MPNowPlayingPlaybackStatePlaying; break;
+                case Status::Paused: state = MPNowPlayingPlaybackStatePaused; break;
+                default: break;
             }
+            [MPNowPlayingInfoCenter defaultCenter].playbackState = state;
+#endif
         }
 
         void listen(MPRemoteCommand* command, Command action) {
@@ -38,7 +55,8 @@ namespace MediaControls::Backend {
         }
 
         void fetch(const std::string& url, std::uint64_t serial) {
-            NSURL* address = [NSURL URLWithString:text(url)];
+            std::string secure = url.rfind("http://", 0) == 0 ? "https://" + url.substr(7) : url;
+            NSURL* address = [NSURL URLWithString:text(secure)];
             if (address == nil) {
                 return;
             }
@@ -48,7 +66,7 @@ namespace MediaControls::Backend {
                         if (data == nil || error != nil) {
                             return;
                         }
-                        NSImage* image = [[NSImage alloc] initWithData:data];
+                        Image* image = [[Image alloc] initWithData:data];
                         if (image == nil) {
                             return;
                         }
@@ -56,7 +74,7 @@ namespace MediaControls::Backend {
                             if (opened && serial == artSerial && info.count > 0) {
                                 MPMediaItemArtwork* artwork = [[MPMediaItemArtwork alloc]
                                         initWithBoundsSize:image.size
-                                            requestHandler:^NSImage*(CGSize) {
+                                            requestHandler:^Image*(CGSize) {
                                                 return image;
                                             }];
                                 info[MPMediaItemPropertyArtwork] = artwork;
@@ -101,7 +119,7 @@ namespace MediaControls::Backend {
             [info removeAllObjects];
             if (track.id == 0 && track.title.empty()) {
                 publish();
-                [MPNowPlayingInfoCenter defaultCenter].playbackState = MPNowPlayingPlaybackStateStopped;
+                showState(Status::Stopped);
                 return;
             }
             info[MPMediaItemPropertyTitle] = text(track.title);
@@ -130,7 +148,7 @@ namespace MediaControls::Backend {
                 info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = @1.0;
                 publish();
             }
-            [MPNowPlayingInfoCenter defaultCenter].playbackState = playback(timeline.status);
+            showState(timeline.status);
         }
     }
 
@@ -149,7 +167,7 @@ namespace MediaControls::Backend {
                 [command removeTarget:nil];
             }
             [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = nil;
-            [MPNowPlayingInfoCenter defaultCenter].playbackState = MPNowPlayingPlaybackStateStopped;
+            showState(Status::Stopped);
             [info release];
             info = nil;
             opened = false;

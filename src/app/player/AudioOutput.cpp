@@ -4,6 +4,10 @@
 
 #include <miniaudio.h>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -495,6 +499,9 @@ namespace AudioOutput {
                 return true;
             }
             ma_context_config config = ma_context_config_init();
+#if TARGET_OS_IPHONE
+            config.coreaudio.sessionCategory = ma_ios_session_category_playback;
+#endif
             if (ma_context_init(nullptr, 0, &config, &context) != MA_SUCCESS) {
                 return false;
             }

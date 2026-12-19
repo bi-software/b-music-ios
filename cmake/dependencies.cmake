@@ -91,7 +91,7 @@ if(WIN32)
   bms_force(CURL_USE_SCHANNEL ON)
   bms_force(CURL_USE_OPENSSL OFF)
   bms_force(CURL_WINDOWS_SSPI ON)
-elseif(NOT APPLE)
+elseif(NOT APPLE OR IOS)
   bms_force(ENABLE_PROGRAMS OFF)
   bms_force(ENABLE_TESTING OFF)
   bms_force(GEN_FILES OFF)
@@ -99,6 +99,8 @@ elseif(NOT APPLE)
   bms_force(USE_STATIC_MBEDTLS_LIBRARY ON)
   bms_force(USE_SHARED_MBEDTLS_LIBRARY OFF)
   bms_force(DISABLE_PACKAGE_CONFIG_AND_INSTALL ON)
+  bms_force(MBEDTLS_USER_CONFIG_FILE "${CMAKE_CURRENT_LIST_DIR}/mbedtls_threading.h")
+  bms_force(LINK_WITH_PTHREAD ON)
 
   FetchContent_Declare(mbedtls
     URL ${BMS_DEP_BASE}/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2
@@ -117,7 +119,7 @@ elseif(NOT APPLE)
   bms_force(MBEDCRYPTO_LIBRARY mbedcrypto)
 endif()
 
-if(APPLE)
+if(APPLE AND NOT IOS)
   find_package(CURL REQUIRED)
 else()
   FetchContent_Declare(curl
@@ -137,7 +139,7 @@ FetchContent_Declare(nlohmann_json
   EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(nlohmann_json)
 
-if(NOT WIN32)
+if(NOT WIN32 AND NOT IOS)
   bms_force(SDL_SHARED OFF)
   bms_force(SDL_STATIC ON)
   bms_force(SDL_TEST_LIBRARY OFF)
@@ -169,7 +171,11 @@ if(MSVC)
 else()
   target_compile_options(miniaudio PRIVATE -w)
 endif()
-if(APPLE)
+if(IOS)
+  set_source_files_properties(${miniaudio_SOURCE_DIR}/miniaudio.c PROPERTIES LANGUAGE OBJC)
+  target_link_libraries(miniaudio PUBLIC "-framework Foundation" "-framework AVFoundation" "-framework CoreAudio"
+                                         "-framework AudioToolbox")
+elseif(APPLE)
   target_link_libraries(miniaudio PUBLIC "-framework CoreFoundation" "-framework CoreAudio" "-framework AudioToolbox")
 elseif(UNIX)
   find_package(Threads REQUIRED)
@@ -189,6 +195,15 @@ set(BUILD_SHARED_LIBS ${BMS_SAVED_BUILD_SHARED_LIBS})
 set(BMS_CURL_TARGET CURL::libcurl_static)
 if(NOT TARGET ${BMS_CURL_TARGET})
   set(BMS_CURL_TARGET CURL::libcurl)
+endif()
+
+if(IOS)
+  FetchContent_Declare(cacert
+    URL https://curl.se/ca/cacert-2026-12-03.pem
+    URL_HASH SHA256=e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12
+    DOWNLOAD_NO_EXTRACT TRUE)
+  FetchContent_MakeAvailable(cacert)
+  set(BMS_CA_BUNDLE ${cacert_SOURCE_DIR}/cacert-2026-12-03.pem)
 endif()
 
 set(BMS_SDL3_TARGET SDL3::SDL3-static)
